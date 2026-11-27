@@ -1,0 +1,15 @@
+{
+  "name": "tokitty-cat",
+  "version": "0.1.0",
+  "description": "Tokitty's pixel cat above the prompt, acting out the session (thinking, working, permission flag, done hop), plus a tokitty-dark theme",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "colorway": {
+      "type": "string",
+      "title": "Cat colorway",
+      "description": "The tokitty colorway the band's cat wears (tabby pattern)",
+      "default": "orange",
+      "options": ["orange", "gray", "black", "white", "cream", "brown", "blue", "lilac", "cinnamon", "silver", "golden", "auburn", "seal", "midnight"]
+    }
+  }
+}
