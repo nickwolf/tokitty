@@ -1,7 +1,7 @@
 {
   "name": "tokitty-cat",
-  "version": "0.1.0",
-  "description": "Tokitty's pixel cat above the prompt, acting out the session (thinking, working, permission flag, done hop), plus a tokitty-dark theme",
+  "version": "0.2.0",
+  "description": "Tokitty's pixel cat above the prompt, acting out the session (thinking, working, permission flag, done hop), usage bars from your rate limits, a flop when capped, an animated desktop cat, Tokitty-styled chat with quiet sound cues, and a tokitty-dark theme",
   "types": "./types/index.d.ts",
   "userConfig": {
     "colorway": {
