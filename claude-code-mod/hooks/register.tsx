@@ -1,20 +1,23 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, ThemeSetArgs, Timer } from 'claude-code'
+import type { EngineInterface, Register, SessionRateLimit, ThemeSetArgs, Timer } from 'claude-code'
 
-import type { BandSize, CatState, Mood } from '../types'
+import type { BandSize, CatState, Mood, UsageState, UsageWindow } from '../types'
 
-import { COLUMNS, FACES, INK, ROWS, cellsOf, frameAt, isFinished, svgOf } from './cat'
+import { COLUMNS, FACES, INK, ROWS, animatedSvgOf, cellsOf, frameAt, isFinished } from './cat'
+import { setThemeTiers } from './look'
 import { makeColors } from './make-colors.js'
 
 const TICK_MS = 80
 const NAP_AFTER_MS = 10 * 60 * 1000
 const FLOP_FOR_MS = 60 * 1000
+const BAR_CELLS = 10
 const SIZES: readonly BandSize[] = ['full', 'mini', 'off']
 
 const cat = atom({ plugin: 'tokitty-cat', key: 'cat' } as const, { mood: 'content', detail: '', since: 0 } as CatState, {
   shape: 'cat-1',
 })
 const size = atom({ plugin: 'tokitty-cat', key: 'size' } as const, 'full' as BandSize)
+const usage = atom({ plugin: 'tokitty-cat', key: 'usage' } as const, {} as UsageState)
 
 const LABELS: Record<Mood, { text: string; color: string }> = {
   content: { text: 'CONTENT', color: INK.muted },
@@ -46,7 +49,7 @@ const { theme, problems } = makeColors({
     },
   },
 })
-const LOOK: ThemeSetArgs = { colors: theme }
+const COLORS: ThemeSetArgs['colors'] = theme
 
 const seconds = (ms: number): string => {
   const s = Math.round(ms / 1000)
@@ -60,12 +63,19 @@ const live = {
   now: { mood: 'content', detail: '', since: 0 } as CatState,
   tools: 0,
   colorway: 'orange',
+  usage: {} as UsageState,
+  // Set while a rate-limit window is full: when it resets (null: unknown).
+  capped: null as { resetMs: number | null } | null,
   bandId: null as string | null,
   shownGrid: -1,
   timer: null as Timer | null,
 }
 
-async function setMood($: EngineInterface, mood: Mood, detail = ''): Promise<void> {
+// While capped the cat stays flopped: only the cap itself (force) moves it.
+async function setMood($: EngineInterface, mood: Mood, detail = '', force = false): Promise<void> {
+  if (live.capped !== null && !force) {
+    return
+  }
   if (live.now.mood === mood && live.now.detail === detail) {
     return
   }
@@ -74,15 +84,97 @@ async function setMood($: EngineInterface, mood: Mood, detail = ''): Promise<voi
   await update($, cat, () => live.now)
 }
 
+const clockText = (ms: number): string => {
+  const d = new Date(ms)
+  try {
+    return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(d)
+  } catch {
+    const two = (n: number): string => String(n).padStart(2, '0')
+
+    return `${two(d.getHours())}:${two(d.getMinutes())}`
+  }
+}
+
+const barColor = (pct: number): string => (pct >= 80 ? INK.red : pct >= 50 ? INK.amber : INK.green)
+const TRACK = '#333340'
+const percent = (w: UsageWindow): string => `${Math.round(w.pct)}%`
+
+const windowsOf = (u: UsageState): [string, UsageWindow][] => {
+  const out: [string, UsageWindow][] = []
+  if (u.session !== undefined) {
+    out.push(['5h', u.session])
+  }
+  if (u.week !== undefined) {
+    out.push(['7d', u.week])
+  }
+
+  return out
+}
+
+const compactUsage = (u: UsageState): string => windowsOf(u).map(([name, w]) => `${name} ${percent(w)}`).join(' · ')
+
+async function setUsage($: EngineInterface, next: UsageState): Promise<void> {
+  if (JSON.stringify(next) !== JSON.stringify(live.usage)) {
+    live.usage = next
+    await update($, usage, () => next)
+  }
+}
+
+// Rate limits only refresh on an API response, and none is sent while capped,
+// so the tick (not a measurement) is what lets the cat up when the window resets.
+async function uncap($: EngineInterface): Promise<void> {
+  live.capped = null
+  if (live.now.mood === 'flopped') {
+    await setMood($, 'content')
+  }
+}
+
+async function applyLimits($: EngineInterface, limits: readonly SessionRateLimit[]): Promise<void> {
+  const pick = (kind: string): UsageWindow | undefined => {
+    const hit = limits.find(limit => limit.kind === kind)
+
+    return hit === undefined
+      ? undefined
+      : { pct: hit.percentUsed, ...(hit.resetsAt === undefined ? {} : { resetsAt: hit.resetsAt }) }
+  }
+  const next: UsageState = {}
+  const session = pick('five_hour')
+  const week = pick('seven_day')
+  if (session !== undefined) {
+    next.session = session
+  }
+  if (week !== undefined) {
+    next.week = week
+  }
+  await setUsage($, next)
+
+  const full = limits.filter(limit => limit.percentUsed >= 100)
+  if (full.length === 0) {
+    if (live.capped !== null) {
+      await uncap($)
+    }
+
+    return
+  }
+  const resets = full.map(limit => Date.parse(limit.resetsAt ?? '')).filter(ms => Number.isFinite(ms))
+  const resetMs = resets.length === 0 ? null : Math.max(...resets)
+  live.capped = { resetMs }
+  await setMood($, 'flopped', resetMs === null ? 'capped' : `capped · resets ${clockText(resetMs)}`, true)
+}
+
 async function tick($: EngineInterface): Promise<void> {
   const t = await $.clock.now()
+  if (live.capped?.resetMs != null && t >= live.capped.resetMs) {
+    await uncap($)
+    await setUsage($, {})
+  }
   const { mood, detail, since } = live.now
   const elapsed = t - since
   if (mood === 'done_hop' && isFinished('done_hop', elapsed)) {
     await setMood($, 'content', detail)
   } else if (mood === 'content' && elapsed > NAP_AFTER_MS) {
     await setMood($, 'sleeping')
-  } else if (mood === 'flopped' && elapsed > FLOP_FOR_MS) {
+  } else if (mood === 'flopped' && live.capped === null && elapsed > FLOP_FOR_MS) {
     await setMood($, 'content')
   }
   if (live.bandId === null) {
@@ -107,6 +199,9 @@ export const register: Register = (on, options) => {
     if (typeof stored === 'string' && (SIZES as readonly string[]).includes(stored)) {
       await update($, size, () => stored as BandSize)
     }
+    live.capped = null
+    live.usage = await read($, usage)
+    await setUsage($, {})
     live.now = await read($, cat)
     if (live.now.since === 0) {
       live.now = { ...live.now, since: await $.clock.now() }
@@ -122,10 +217,16 @@ export const register: Register = (on, options) => {
     if (unpainted !== undefined) {
       $.ui.log(`tokitty-cat theme: ${unpainted}`)
     }
+    await setThemeTiers($, COLORS)
+
+    // An older build may have no usage figures; the band then shows none.
     try {
-      await $.theme.set(LOOK)
+      const { rateLimits } = await $.session.usage()
+      if (Array.isArray(rateLimits)) {
+        await applyLimits($, rateLimits)
+      }
     } catch (error) {
-      $.ui.log(`tokitty-cat theme not set: ${String(error)}`)
+      $.ui.log(`tokitty-cat usage not read: ${String(error)}`)
     }
 
     live.timer?.cancel()
@@ -135,6 +236,21 @@ export const register: Register = (on, options) => {
 
     return next(e)
   })
+
+  // Observe only. Registered defensively: a build without the event refuses it.
+  try {
+    on('session.measure', async ($, e, next) => {
+      try {
+        await applyLimits($, e.rateLimits)
+      } catch (error) {
+        $.ui.log(`tokitty-cat usage not applied: ${String(error)}`)
+      }
+
+      return next(e)
+    })
+  } catch {
+    // no session.measure here: the bars stay hidden
+  }
 
   on('session.end', async ($, e, next) => {
     live.timer?.cancel()
@@ -217,6 +333,8 @@ export const register: Register = (on, options) => {
       return next(e)
     }
     const state = await read($, cat)
+    const reading = await read($, usage)
+    const wins = windowsOf(reading)
     const label = LABELS[state.mood]
     // No clock read here: it would redraw the band every tick. The timer
     // blits the frames; a draw shows the last one blitted, or the mood's first.
@@ -234,6 +352,7 @@ export const register: Register = (on, options) => {
               {label.text}
             </Text>
             {state.detail !== '' && <Text color={INK.dim}> · {state.detail}</Text>}
+            {wins.length > 0 && <Text color={INK.dim}> · {compactUsage(reading)}</Text>}
           </Box>
         )
       }
@@ -243,31 +362,52 @@ export const register: Register = (on, options) => {
       return (
         <Box flexDirection="row">
           <Raster key="cat" columns={COLUMNS} rows={ROWS} cells={cellsOf(grid, live.colorway)} />
-          <Box flexDirection="column" marginLeft={2} marginTop={ROWS - 5}>
+          <Box flexDirection="column" marginLeft={2} marginTop={ROWS - (wins.length > 0 ? 6 : 5)}>
             <Text bold color={label.color}>
               {label.text}
             </Text>
             <Text color={INK.dim}>{state.detail === '' ? ' ' : state.detail}</Text>
-            <Text> </Text>
+            {wins.length === 0 && <Text> </Text>}
+            {wins.map(([name, w]) => {
+              const filled = Math.max(0, Math.min(BAR_CELLS, Math.round((w.pct / 100) * BAR_CELLS)))
+
+              return (
+                <Box key={name}>
+                  <Text color={INK.dim}>{name} </Text>
+                  <Text color={barColor(w.pct)}>{'█'.repeat(filled)}</Text>
+                  <Text color={TRACK}>{'█'.repeat(BAR_CELLS - filled)}</Text>
+                  <Text color={INK.dim}> {percent(w)}</Text>
+                </Box>
+              )
+            })}
             <Text color={INK.dim}>/kitty mini · /kitty off</Text>
           </Box>
         </Box>
       )
     }
 
-    // Desktop and mobile draw a still pose per mood; the terminal's Raster
-    // (and live.bandId) is left alone.
-    const { Box, Text, Svg } = $.ui.resolve(e)
+    // Desktop, mobile and VS Code draw the mood as one CSS-animated SVG (an
+    // image: no isInteractive); the terminal's Raster (and live.bandId) is
+    // left alone.
+    const { Box, Text, Svg, Progress } = $.ui.resolve(e)
     const scale = band === 'mini' ? 1 : 3
 
     return (
       <Box flexDirection="row" alignItems="center">
-        <Svg source={svgOf(grid, live.colorway, scale)} alt={`Tokitty cat, ${label.text.toLowerCase()}`} />
+        <Svg source={animatedSvgOf(state.mood, live.colorway, scale)} alt={`Tokitty cat, ${label.text.toLowerCase()}`} />
         <Box flexDirection="column" marginLeft={1}>
           <Text bold color={label.color}>
             {label.text}
           </Text>
           {state.detail !== '' && <Text color={INK.dim}>{state.detail}</Text>}
+          {wins.length > 0 && band === 'mini' && <Text color={INK.dim}>{compactUsage(reading)}</Text>}
+          {wins.length > 0 && band !== 'mini' && (
+            <Box flexDirection="row" gap={2} marginTop={1}>
+              {wins.map(([name, w]) => (
+                <Progress key={name} label={name} value={w.pct} max={100} valueText={percent(w)} color={barColor(w.pct)} />
+              ))}
+            </Box>
+          )}
         </Box>
       </Box>
     )

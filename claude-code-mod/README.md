@@ -2,11 +2,15 @@
 
 <p align="center"><img src="docs/preview.png" alt="The band's eight moods: content, thinking, working, needs you, question, done, napping, flopped" width="600"></p>
 
-A Claude Code mod that puts the Tokitty cat in the band above the prompt, where it acts out the session you're in, plus a dark theme in the widget's colours. It doesn't need the Tokitty app running, and it shows no usage numbers.
+A Claude Code mod that puts the Tokitty cat in the band above the prompt, where it acts out the session you're in, plus a dark theme in the widget's colours. It doesn't need the Tokitty app running.
 
 The cat thinks while the model is working on a reply, sits at its laptop while a tool runs, raises the magenta flag when Claude Code is waiting on a permission prompt, holds up a question bubble for AskUserQuestion, and does the done hop when the turn ends (with how long it took and how many tools ran). After ten quiet minutes it falls asleep, and a turn that ends in an error flops it for a minute. Subagents don't move it.
 
-In a terminal the cat is the widget's own 28x26 sprite, drawn in half blocks (28 columns by 13 rows) and animated in place. When the band is too short or too narrow for that it drops to a one-line face. The desktop and mobile apps show a still pose for each mood. The theme only paints in the desktop and mobile apps.
+Usage bars sit beside the cat, labelled 5h and 7d, with the percentage of each window used. The figures are the ones Claude Code itself reports for your account (the same ones its status line reads), not anything from the Tokitty app, so they appear after the first response and never on an account with no usage limits. A bar is green below 50%, amber from 50% and red from 80%. In the one-line band they are a compact `5h 42% · 7d 18%`. When any window reaches 100% the cat flops and the band says when it resets, and it stays down (no turn or timeout lifts it) until that time passes or a fresh reading shows room again.
+
+In a terminal the cat is the widget's own 28x26 sprite, drawn in half blocks (28 columns by 13 rows) and animated in place. When the band is too short or too narrow for that it drops to a one-line face. The desktop, mobile and VS Code apps animate the same sprite as a CSS-animated SVG, one frame group per distinct pose stepped on the mood's timeline. The resting pose is what shows when animation is off, such as with reduced motion. The theme only paints in the desktop and mobile apps.
+
+In the desktop app the mod also restyles the chat in Tokitty's card look: your messages are peach-on-maroon bubbles, Claude's replies are dark cards, tool rows are small monospace cards, and the ground behind the conversation is Tokitty's rail colour. It adds sparse, quiet sounds for sending a message, a finished turn, a question or permission prompt, and an error, with none for tool calls. Sound plays only after you turn it on with the speaker button in the session's title bar. An engine that refuses the sound or style fields gets the theme without them, and the log says which set landed.
 
 ## Using it
 
