@@ -1,0 +1,11 @@
+{
+  "name": "tokitty",
+  "owner": { "name": "Nick Wolf" },
+  "plugins": [
+    {
+      "name": "tokitty-cat",
+      "source": "./claude-code-mod",
+      "description": "Tokitty's pixel cat above the prompt, acting out the session, plus a tokitty-dark theme"
+    }
+  ]
+}
