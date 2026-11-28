@@ -10,13 +10,15 @@ In a terminal the cat is the widget's own 28x26 sprite, drawn in half blocks (28
 
 ## Using it
 
-Mods are an early access feature of Claude Code (2.1.331 or newer). Start a session with the folder as a plugin directory:
+Mods are an early access feature of Claude Code (2.1.331 or newer). At the prompt of a terminal session:
 
 ```
-claude --plugin-dir /path/to/tokitty/claude-code-mod
+/plugin install tokitty-cat --marketplace nickwolf/tokitty
 ```
 
-or list the folder in `CLAUDE_CODE_PLUGIN_DIRS`. `/kitty full`, `/kitty mini` and `/kitty off` set the band's size, and the choice is kept across sessions. The coat is the `colorway` option in the config menu, any of Tokitty's colorways in the tabby pattern (orange by default).
+In the desktop app, where `/plugin` doesn't run, click + next to the prompt box, then Plugins, Add marketplace with `nickwolf/tokitty`, then Add plugin. To run it from a checkout instead, start a session with `claude --plugin-dir /path/to/tokitty/claude-code-mod`, or list the folder in `CLAUDE_CODE_PLUGIN_DIRS`.
+
+`/kitty full`, `/kitty mini` and `/kitty off` set the band's size, and the choice is kept across sessions. The coat is the `colorway` option in the config menu, any of Tokitty's colorways in the tabby pattern (orange by default).
 
 After you approve a permission prompt the flag stays up while that tool runs, until the model's next step. It can't yet tell when the prompt was answered.
 
