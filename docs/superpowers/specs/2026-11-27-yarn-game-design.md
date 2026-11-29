@@ -58,7 +58,7 @@ This list is limited to what the data that exists today can compute, and each ro
 |---|---|---|
 | `first_yarn` | first day with any yarn | scanner |
 | `collector_2`, `collector_3`, `collector_4` | output from 2, 3, 4 distinct Claude model families (Opus, Sonnet, Haiku, Fable) | scanner |
-| `perfect_week` | a weekly reset arrives with the week's peak between 85% and 99% and no cap during it | OAuth limits |
+| `perfect_week` | a weekly reset arrives with the week's peak between 85% and 99% and no session or weekly cap during it; a `resets_at` moving by an hour or less counts as the same week | OAuth limits |
 | `clean_streak_4` | four weekly resets in a row with no cap | OAuth limits |
 | `nine_lives` | recover from a capped limit nine times (consolation prize, still +5%) | OAuth limits, `detect_activate` |
 | `night_owl` | output between 00:00 and 04:00 local on five different days | scanner |
@@ -82,13 +82,13 @@ Both are written atomically (temp file, then replace), like `settings.json`.
 
 - Key: `(provider, account slug, dedup key)`. Codex is out of the first release. When it joins, its count-only records need a synthetic key such as `count:<file path>:<running total>`, tested against real files first, since the running total is the only stable thing they carry.
 - Settling: an occurrence counts toward the persisted day total only once it is at least 30 minutes old and unchanged since the previous scan. Until then its output is provisional. The counter shows settled yarn plus the same award formula taken over settled plus provisional output for the current day, recomputed every scan and never persisted. This handles a rewrite that shrinks an occurrence without ever having to take persisted yarn back.
-- Compaction: settled entries older than `retention_start` collapse into per-day aggregates, and the per-key entries are dropped. The file then grows by one small row per day per account instead of one row per message.
+- Compaction: settled entries collapse into per-day aggregates as they settle, and the per-key entries are dropped one day after they pass `retention_start`. The extra day covers a scanner whose prune ran at a slightly earlier `now`, which would otherwise present a key the ledger had already forgotten. The file then grows by one small row per day per account instead of one row per message.
 - Restarts: tokens used while Tokitty was closed are picked up on the next scan as long as the transcripts are still inside retention, and settled keys are not counted twice.
 - Backfill: turning the game on credits whatever the scanner already holds, so most users unlock something in the first minute. "Lifetime" means since the game was turned on plus that one backfill, and the Settings page says so. Nothing older is recovered.
 
 ## Where it runs
 
-At the end of each `UsageWatcher` pass, on the scan thread, a pure function goes from (account ledger, occurrences, now) to (account ledger, settled day-output increments, provisional day output). The watcher persists its own account file and publishes the increments in its snapshot. `app.tick` reads them as it already reads the breakdown, applies the award formula with the current multiplier, evaluates achievements (scanner ones from the increments, limit ones in `step_unit`, where the previous and current polls already meet), and persists the global file. Each published increment carries a sequence number so the GUI applies it once. No new timers, threads, or wake-ups.
+At the end of each `UsageWatcher` pass, on the scan thread, `yarn.settle` goes from (account ledger, occurrences, now) to (account ledger, provisional output per day), using the same `now` as the scan. The watcher persists its own account file and publishes a `yarn.AccountView` in its snapshot: cumulative settled output, burn and night flag per local day, the model families seen, and the provisional output. `app.tick` hands the views to `yarn.apply`, which awards the difference between each account's published day totals and the totals it has already applied, so applying the same view twice awards nothing and no sequence numbers are needed. Limit achievements go through `yarn.observe_limits` from `step_unit`, where the previous and current polls already meet. The GUI thread then persists the global file. No new timers, threads, or wake-ups.
 
 ## UI
 
