@@ -450,7 +450,8 @@ def _resolve_providers(accounts) -> list:
 
 
 def build_unit(account: Optional[Account], *, provider, tag_kind: Optional[str], suffix,
-               customization_store: dict, wsl_credentials, distro_probe, usage_state: dict) -> dict:
+               customization_store: dict, wsl_credentials, distro_probe, usage_state: dict,
+               state_dir=None) -> dict:
     """One unit for one account, without a pane and with its workers not
     started. `suffix` names the worker threads. The unit's look goes into
     `customization_store` (the caller saves it)."""
@@ -466,6 +467,7 @@ def build_unit(account: Optional[Account], *, provider, tag_kind: Optional[str],
         list_running_distros_fn=distro_probe.get_running, name=f"activity-{suffix}",
     )
     ledger = provider.resolve_ledger(config_dir, credentials=wsl_credentials)
+    key = customization_key(account)
     usage_watcher = UsageWatcher(
         ledger.root if ledger else None,
         distro_name=ledger.distro_name if ledger else None,
@@ -473,9 +475,13 @@ def build_unit(account: Optional[Account], *, provider, tag_kind: Optional[str],
         list_running_distros_fn=distro_probe.get_running,
         scanner_factory=ledger.make_scanner if ledger else None,
         name=f"usage-{suffix}",
+        # Yarn is for Claude accounts only; the slug is the same key the look
+        # is stored under.
+        state_dir=state_dir,
+        yarn_slug=key if provider.kind == "claude" else None,
+        yarn_enabled=lambda: usage_state["yarn"],
     )
 
-    key = customization_key(account)
     custom = initial_customization(account, customization_store.get(key))
     customization_store[key] = custom
     label = initial_label(account, custom, tag_kind)
@@ -505,7 +511,7 @@ def build_units(*, accounts, state_dir, customization_store: dict, wsl_credentia
         build_unit(account, provider=provider, tag_kind=provider_tag_kind(provider, providers),
                    suffix=index, customization_store=customization_store,
                    wsl_credentials=wsl_credentials, distro_probe=distro_probe,
-                   usage_state=usage_state)
+                   usage_state=usage_state, state_dir=state_dir)
         for index, (account, provider) in enumerate(zip(resolved_accounts, providers))
     ]
 
@@ -582,7 +588,7 @@ def rebuild_units(units: List[dict], *, accounts, state_dir, customization_store
             unit = build_unit(account, provider=provider, tag_kind=tag_kind, suffix=index,
                               customization_store=customization_store,
                               wsl_credentials=wsl_credentials, distro_probe=distro_probe,
-                              usage_state=usage_state)
+                              usage_state=usage_state, state_dir=state_dir)
             if key not in latest:
                 # Only the new look: the rest of the in-memory store may be
                 # older than the file.
@@ -610,6 +616,7 @@ def make_usage_state(settings: Settings) -> dict:
         "onboarding": settings.onboarding_version,
         "notes": (settings.usage_notes_enabled, settings.usage_note_session_pct,
                   settings.usage_note_weekly_pct),
+        "yarn": settings.yarn_enabled,
         # (enabled, url, topic, token) for ntfy alerts.
         "ntfy": (settings.ntfy_enabled, settings.ntfy_url, settings.ntfy_topic, settings.ntfy_token),
     }
@@ -721,6 +728,26 @@ def _note_bars(unit: dict, latest: PollResult, display: dict, count: bool) -> Tu
     return seen["moved"], seen["reset"], seen["week"]
 
 
+def _stash_yarn_poll(unit: dict, latest: PollResult, usage_state: dict) -> None:
+    """Leave this poll's limit inputs for the yarn game in unit["yarn_poll"],
+    but only when it is a fresh ok poll: get_latest returns the same object
+    until the next poll, and a repeat would count a recovery twice. Must run
+    before unit["last_good"] is overwritten."""
+    if not usage_state.get("yarn") or unit["provider"].kind != "claude":
+        return
+    snapshot = latest.snapshot
+    if latest.status != "ok" or snapshot is None or latest is unit["last_good"]:
+        return
+    previous = unit["last_good"].snapshot if unit["last_good"] is not None else None
+    recovered = previous is not None and detect_activate(previous, snapshot)
+    session_capped = any(lim.kind == "session" and is_capped(lim) and lim.is_active
+                         for lim in snapshot.limits)
+    weekly_capped = any(lim.kind != "session" and is_capped(lim) and lim.is_active
+                        for lim in snapshot.limits)
+    unit["yarn_poll"] = (snapshot.weekly_pct, snapshot.weekly_resets_at,
+                         session_capped, weekly_capped, recovered)
+
+
 def step_unit(unit: dict, *, usage_state: dict, notifier, customization_store: dict,
               notes_removed: set, onboard: Callable, now: datetime,
               time_of_day: bool = False, tz=None, wander: bool = True) -> Optional[PaneUpdate]:
@@ -732,6 +759,7 @@ def step_unit(unit: dict, *, usage_state: dict, notifier, customization_store: d
     latest = unit["poller"].get_latest()
     breakdown = unit["usage"].get_latest()
     unit["handoff_standing"] = None
+    unit["yarn_poll"] = None
     onboard(unit, latest, breakdown)
 
     publish_usage_notes(unit, latest, usage_state["notes"], notes_removed)
@@ -756,6 +784,7 @@ def step_unit(unit: dict, *, usage_state: dict, notifier, customization_store: d
                         custom.personality if custom else "balanced")
     if not wander:
         cat_drives = replace(cat_drives, play=0.0, bat=0.0, pounce=0.0)
+    _stash_yarn_poll(unit, latest, usage_state)
     bar_events = _note_bars(unit, latest, display, usage_state["view"] != "models")
     if usage_state["view"] == "models":
         args = _usage_render_args(unit, latest, breakdown, activity, usage_state, now.timestamp())

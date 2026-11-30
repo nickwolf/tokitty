@@ -7,10 +7,12 @@ get_latest() exactly the way it reads the activity watcher's.
 """
 from __future__ import annotations
 
+import sys
 import threading
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
+from tokitty import yarn
 from tokitty.usage_scan import (
     DEFAULT_WINDOW,
     STATUS_UNAVAILABLE,
@@ -44,8 +46,20 @@ class UsageWatcher:
         sleep_fn: Optional[Callable[[float], bool]] = None,
         scanner_factory: Optional[Callable[..., TranscriptScanner]] = None,
         name: Optional[str] = None,
+        state_dir=None,
+        yarn_slug: Optional[str] = None,
+        yarn_enabled: Callable[[], bool] = lambda: False,
     ):
         self._name = name
+        self._state_dir = state_dir
+        self._yarn_slug = yarn_slug
+        self._yarn_enabled = yarn_enabled
+        # Worker-thread only: this thread is the account file's one reader
+        # and writer. Dropped when the game is switched off.
+        self._yarn_ledger: Optional[yarn.AccountLedger] = None
+        # Kept apart from the breakdown on purpose: rebuild_for_window and
+        # _unavailable republish breakdowns and would wipe a view on them.
+        self._yarn_view: Optional[yarn.AccountView] = None
         self._projects_dir = projects_dir
         self._distro_name = distro_name
         self._window = window
@@ -80,6 +94,14 @@ class UsageWatcher:
     def get_latest(self) -> Optional[UsageBreakdown]:
         with self._lock:
             return self._latest
+
+    def get_yarn_view(self) -> Optional[yarn.AccountView]:
+        with self._lock:
+            return self._yarn_view
+
+    def _publish_yarn_view(self, view: Optional[yarn.AccountView]) -> None:
+        with self._lock:
+            self._yarn_view = view
 
     def rebuild_for_window(self) -> Optional[UsageBreakdown]:
         """Re-aggregate the retained records for the current window without
@@ -149,3 +171,32 @@ class UsageWatcher:
             return
 
         self._publish(snapshot)
+        self._yarn_step()
+
+    def _yarn_step(self) -> None:
+        """Fold the scan just published into the yarn ledger. Only reached
+        on the path that scanned, so a pass that did not scan keeps the last
+        view."""
+        if not (self._yarn_slug and self._state_dir):
+            return
+        # Its own guard: a yarn failure must cost neither the usage readout
+        # (already published) nor the thread.
+        try:
+            if not self._yarn_enabled():
+                self._yarn_ledger = None
+                self._publish_yarn_view(None)
+                return
+            # The scanner takes its own now inside scan(); yarn.SETTLED_MARGIN
+            # covers the gap between the two clocks.
+            now = self._now_fn()
+            if self._yarn_ledger is None:
+                self._yarn_ledger = yarn.load_account(self._state_dir, self._yarn_slug)
+            ledger, provisional = yarn.settle(self._yarn_ledger, self._scanner.occurrences(), now)
+            # The file holds every retained message id (about 400 KB for a
+            # heavy month), so an idle scan that changed nothing skips the write.
+            if ledger != self._yarn_ledger:
+                yarn.save_account(self._state_dir, self._yarn_slug, ledger)
+            self._yarn_ledger = ledger
+            self._publish_yarn_view(yarn.view(ledger, provisional))
+        except Exception as exc:
+            print(f"tokitty: yarn: {exc}", file=sys.stderr)

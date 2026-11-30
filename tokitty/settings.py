@@ -81,6 +81,8 @@ class Settings:
     usage_notes_enabled: bool = True
     usage_note_session_pct: int = 90
     usage_note_weekly_pct: int = 95
+    # The yarn game (see yarn.py). Opt-in: off means nothing yarn-related runs.
+    yarn_enabled: bool = False
     # Push the same threshold alerts to a phone through ntfy (see ntfy.py).
     # The token is only for servers with access control.
     ntfy_enabled: bool = False
@@ -125,6 +127,9 @@ def load_settings(state_dir) -> Settings:
     usage_notes_enabled = data.get("usage_notes_enabled", True)
     if not isinstance(usage_notes_enabled, bool):
         usage_notes_enabled = True
+    yarn_enabled = data.get("yarn_enabled", False)
+    if not isinstance(yarn_enabled, bool):
+        yarn_enabled = False
     ntfy_enabled = data.get("ntfy_enabled", False)
     if not isinstance(ntfy_enabled, bool):
         ntfy_enabled = False
@@ -150,6 +155,7 @@ def load_settings(state_dir) -> Settings:
         usage_notes_enabled=usage_notes_enabled,
         usage_note_session_pct=_percent(data.get("usage_note_session_pct"), 90),
         usage_note_weekly_pct=_percent(data.get("usage_note_weekly_pct"), 95),
+        yarn_enabled=yarn_enabled,
         ntfy_enabled=ntfy_enabled,
         ntfy_url=_ntfy_url(data.get("ntfy_url")),
         ntfy_topic=_ntfy_topic(data.get("ntfy_topic")),

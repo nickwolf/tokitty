@@ -487,3 +487,16 @@ def test_update_skipped_tag_roundtrips_and_rejects_junk(tmp_path):
     for junk in ("1.1.0", 7, None, "latest"):
         (tmp_path / "settings.json").write_text(json.dumps({"update_skipped_tag": junk}), encoding="utf-8")
         assert load_settings(tmp_path).update_skipped_tag == ""
+
+
+def test_yarn_enabled_defaults_off_and_roundtrips(tmp_path):
+    assert load_settings(tmp_path).yarn_enabled is False
+    save_settings(tmp_path, Settings(yarn_enabled=True))
+    assert load_settings(tmp_path).yarn_enabled is True
+    assert update_settings(tmp_path, tray_enabled=False).yarn_enabled is True
+
+
+@pytest.mark.parametrize("bad", [1, "yes", None, [True]])
+def test_yarn_enabled_non_bool_defaults_off(tmp_path, bad):
+    (tmp_path / "settings.json").write_text(json.dumps({"yarn_enabled": bad}), encoding="utf-8")
+    assert load_settings(tmp_path).yarn_enabled is False

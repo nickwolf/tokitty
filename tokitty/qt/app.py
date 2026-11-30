@@ -29,6 +29,7 @@ from tokitty.app_core import (
     same_accounts,
     step_unit,
 )
+from tokitty.yarn_game import YarnGame, step_yarn
 from tokitty.usage_items import VIEW_MODE_ITEMS  # noqa: F401  (also read by the tests)
 
 DEBUG_STATE_ENV = "TOKITTY_DEBUG_STATE"
@@ -719,6 +720,10 @@ def _run_locked(state_dir, lock, after_update_token=None, apply_update=False) ->
 
         maybe_onboard = make_onboarder(state_dir, usage_state, tray.refresh)
         notes_removed: set = set()
+        yarn_game = YarnGame(state_dir)
+        # What the counter and the unlock notice read each tick: the total
+        # to show (None when the game is off) and the ids unlocked this tick.
+        yarn_shown: dict = {"total": None, "unlocks": []}
 
         def show_warnings(warnings) -> None:
             QMessageBox.warning(widget, "Tokitty", "\n\n".join(warnings))
@@ -750,6 +755,12 @@ def _run_locked(state_dir, lock, after_update_token=None, apply_update=False) ->
                     getattr(unit["pane"], "render" if update.kind == "limits" else "render_usage")(
                         **update.kwargs
                     )
+            try:
+                total, unlocks = step_yarn(yarn_game, units, usage_state, now)
+                yarn_shown["total"] = total
+                yarn_shown["unlocks"] = unlocks
+            except Exception as exc:
+                print(f"tokitty: yarn: {exc}", file=sys.stderr)
             streamdock = deck.runtime
             if streamdock is not None:
                 try:

@@ -1,6 +1,7 @@
 import json
 from datetime import datetime, timezone
 
+from tokitty import yarn
 from tokitty.usage_scan import STATUS_OK, STATUS_UNAVAILABLE
 from tokitty.usage_watcher import UsageWatcher
 
@@ -162,3 +163,82 @@ def test_thread_gets_the_given_name(tmp_path):
     finally:
         watcher.stop()
     assert names[0] == "usage-2"
+
+
+# ---- yarn ---------------------------------------------------------------
+
+def yarn_watcher(tmp_path, enabled, **kwargs):
+    root = transcript(tmp_path / "projects")
+    state = tmp_path / "state"
+    state.mkdir(exist_ok=True)
+    flag = {"on": enabled}
+    watcher = make(root, state_dir=state, yarn_slug="acct", yarn_enabled=lambda: flag["on"], **kwargs)
+    return watcher, state, flag
+
+
+def test_yarn_off_creates_nothing_and_changes_no_breakdown(tmp_path):
+    watcher, state, _ = yarn_watcher(tmp_path, False)
+    watcher._tick_once()
+    plain = make(tmp_path / "projects")
+    plain._tick_once()
+    assert not (state / "yarn").exists()
+    assert watcher.get_yarn_view() is None
+    assert watcher.get_latest() == plain.get_latest()
+
+
+def test_yarn_on_publishes_a_view_and_writes_the_account_file(tmp_path):
+    watcher, state, _ = yarn_watcher(tmp_path, True)
+    watcher._tick_once()
+    assert isinstance(watcher.get_yarn_view(), yarn.AccountView)
+    assert list((state / "yarn").iterdir())
+    assert yarn.load_account(state, "acct").pending
+
+
+def test_an_idle_scan_does_not_rewrite_the_account_file(tmp_path, monkeypatch):
+    watcher, _, _ = yarn_watcher(tmp_path, True)
+    saves = []
+    real_save = yarn.save_account
+    monkeypatch.setattr(yarn, "save_account", lambda *a: (saves.append(a), real_save(*a)))
+    watcher._tick_once()
+    watcher._tick_once()
+    assert len(saves) == 1
+    assert watcher.get_yarn_view() is not None
+
+
+def test_rebuild_for_window_keeps_the_yarn_view(tmp_path):
+    watcher, _, _ = yarn_watcher(tmp_path, True)
+    watcher._tick_once()
+    view = watcher.get_yarn_view()
+    watcher.rebuild_for_window()
+    assert watcher.get_yarn_view() is view
+
+
+def test_a_yarn_failure_still_publishes_the_usage_snapshot(tmp_path, monkeypatch, capsys):
+    watcher, _, _ = yarn_watcher(tmp_path, True)
+    monkeypatch.setattr(yarn, "settle", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    watcher._tick_once()
+    assert watcher.get_latest().status == STATUS_OK
+    assert watcher.get_yarn_view() is None
+    assert "tokitty: yarn: boom" in capsys.readouterr().err
+
+
+def test_disabling_clears_the_view_and_reenabling_reloads(tmp_path):
+    watcher, state, flag = yarn_watcher(tmp_path, True)
+    watcher._tick_once()
+    flag["on"] = False
+    watcher._tick_once()
+    assert watcher.get_yarn_view() is None
+    assert watcher._yarn_ledger is None
+    flag["on"] = True
+    watcher._tick_once()
+    assert watcher.get_yarn_view() is not None
+
+
+def test_a_pass_that_does_not_scan_keeps_the_view(tmp_path):
+    watcher, _, _ = yarn_watcher(tmp_path, True)
+    watcher._tick_once()
+    view = watcher.get_yarn_view()
+    watcher._scanner.scan = lambda: (_ for _ in ()).throw(OSError("gone"))
+    watcher._tick_once()
+    assert watcher.get_latest().status == STATUS_UNAVAILABLE
+    assert watcher.get_yarn_view() is view

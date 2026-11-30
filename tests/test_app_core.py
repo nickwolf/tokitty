@@ -88,7 +88,7 @@ def _unit(poll=None, breakdown=None, activity=None, last_good=None):
 def _usage_state(**overrides):
     state = {
         "view": "limits", "window": "7d", "readout": "cost", "budgets": {},
-        "onboarding": ONBOARDING_MODELS_AUTOSELECT, "notes": (False, 90, 95),
+        "onboarding": ONBOARDING_MODELS_AUTOSELECT, "notes": (False, 90, 95), "yarn": False,
         "ntfy": (False, "https://ntfy.sh", "", ""),
     }
     state.update(overrides)
@@ -983,3 +983,66 @@ def test_step_unit_a_working_poll_leaves_the_hover_without_a_failure_note(events
 
 def test_limits_hover_is_none_without_a_snapshot():
     assert _limits_hover_for(None, BurnTracker(), {}, NOW) is None
+
+
+# ---- yarn inputs --------------------------------------------------------
+
+def _limit(kind="session", percent=10.0, severity="ok", active=True):
+    return LimitInfo(kind=kind, percent=percent, severity=severity, resets_at=RESETS, is_active=active)
+
+
+def _yarn_snapshot(limits=(), weekly_pct=50.0):
+    return replace(_snapshot(weekly_pct=weekly_pct), limits=list(limits))
+
+
+def test_yarn_poll_is_set_once_per_fresh_poll(events):
+    poll = _poll(snapshot=_yarn_snapshot())
+    unit = _unit(poll)
+    state = _usage_state(yarn=True)
+    _step(unit, events, usage_state=state)
+    assert unit["yarn_poll"] == (50.0, WEEKLY_RESETS, False, False, False)
+    # The poller hands back the same object until the next poll.
+    _step(unit, events, usage_state=state)
+    assert unit["yarn_poll"] is None
+    unit["poller"].latest = _poll(snapshot=_yarn_snapshot(weekly_pct=60.0))
+    _step(unit, events, usage_state=state)
+    assert unit["yarn_poll"][0] == 60.0
+
+
+def test_yarn_poll_reads_the_capped_flags_and_recovery(events):
+    unit = _unit(_poll(snapshot=_yarn_snapshot([_limit("session", 100.0, "blocked"),
+                                                _limit("weekly", 100.0, "blocked")])))
+    state = _usage_state(yarn=True)
+    _step(unit, events, usage_state=state)
+    assert unit["yarn_poll"][2:] == (True, True, False)
+    unit["poller"].latest = _poll(snapshot=_yarn_snapshot())
+    _step(unit, events, usage_state=state)
+    assert unit["yarn_poll"][2:] == (False, False, True)
+
+
+def test_yarn_poll_ignores_inactive_limits_and_failed_polls(events):
+    unit = _unit(_poll(snapshot=_yarn_snapshot([_limit("weekly", 100.0, "blocked", active=False)])))
+    state = _usage_state(yarn=True)
+    _step(unit, events, usage_state=state)
+    assert unit["yarn_poll"][2:4] == (False, False)
+    unit["poller"].latest = _poll(status="api_error")
+    _step(unit, events, usage_state=state)
+    assert unit["yarn_poll"] is None
+
+
+def test_yarn_poll_is_none_when_off_or_not_claude(events):
+    unit = _unit(_poll(snapshot=_yarn_snapshot()))
+    _step(unit, events)
+    assert unit["yarn_poll"] is None
+    codex = _unit(_poll(snapshot=_yarn_snapshot()))
+    codex["provider"] = get_provider("codex")
+    _step(codex, events, usage_state=_usage_state(yarn=True))
+    assert codex["yarn_poll"] is None
+
+
+def test_build_unit_gives_only_claude_a_yarn_slug(tmp_path):
+    claude, codex = _accounts(tmp_path, "a", "b", codex=("b",))
+    units, _ = _build(tmp_path, [claude, codex])
+    assert units[0]["usage"]._yarn_slug == units[0]["key"]
+    assert units[1]["usage"]._yarn_slug is None
+    assert units[0]["usage"]._state_dir == tmp_path
