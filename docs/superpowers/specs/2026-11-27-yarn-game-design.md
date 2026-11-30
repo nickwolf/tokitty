@@ -93,6 +93,7 @@ At the end of each `UsageWatcher` pass, on the scan thread, `yarn.settle` goes f
 ## UI
 
 - Counter: a 16 px pixel yarn ball and the total, at the start of the account-label row (`layout["account_label"]`, the row under the status line), with the label still right-aligned at the end of the row. It shows on the first card only, since the total covers all accounts. Nick picked this placement (option A) and the "wrapped" ball on 2026-11-28 from offscreen renders of the real widget with Segoe UI and a real account label: "184,302" and "claude-personal" fit on one row in both cat homes and in the models view, and the status line keeps its full width. When #271 moves the label to the side away from the cat, the counter takes the other end of the row on cat-right cards.
+- The classic card design shows no counter for now. Its account label sits in a 100 px corner over the stats (`ACCOUNT_LABEL_RECT`), and the counter plus its gap would leave the label about 27 px. The game still runs there, and unlock notices still show.
 - Ball sprite: 8 by 8 cells at 2 px, drawn in the same cell style as the cat. Colours are x `#7a2e44`, h `#f6b8c6`, a `#e07a92`, b `#c4506c`, and t (the loose end) `#c4506c`.
 
 ```
