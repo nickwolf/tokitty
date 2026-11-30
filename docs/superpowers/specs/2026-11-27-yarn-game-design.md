@@ -1,6 +1,6 @@
 # Yarn: an opt-in incremental game over real usage
 
-Issue: not filed yet. Status: draft, 2026-11-27. Decisions so far (Nick, 2026-11-27): points reward using tokens well, not using more of them; a long-term "burn N tokens" ladder exists alongside that; the first release is a counter on the card plus unlock toasts, with no separate game window; the game is off by default and can be turned on in Settings and in the onboarding walkthrough; one yarn total across all accounts; Claude accounts only in the first release, Codex earns nothing yet. Installs that already finished the walkthrough get no prompt or hint; they find the switch in Settings.
+Issue: #318 (follow-ups #319, #320, #321). Status: built on this branch, 2026-11-30. Decisions so far (Nick, 2026-11-27): points reward using tokens well, not using more of them; a long-term "burn N tokens" ladder exists alongside that; the first release is a counter on the card plus unlock toasts, with no separate game window; the game is off by default and can be turned on in Settings and in the onboarding walkthrough; one yarn total across all accounts; Claude accounts only in the first release, Codex earns nothing yet. Installs that already finished the walkthrough get no prompt or hint; they find the switch in Settings.
 
 The currency is called yarn. If the game grows a second currency later, yarn stays the base one.
 
