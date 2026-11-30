@@ -106,7 +106,7 @@ xbabbaax
 ..xxxxtt
 ```
 
-- Unlocks: a tray message through `TrayController.notify`. When that returns False (macOS, no tray), the card's status line shows the unlock for 8 s instead. When one scan produces several unlocks, they become one message ("3 achievements: ...").
+- Unlocks: a tray message through `TrayController.notify`. When that returns False (macOS, no tray), the card's status line shows the unlock for 8 s instead. When one scan produces several unlocks, they become one message ("3 unlocked: ..."); a single one reads "Unlocked: Night owl", short enough for the status line.
 - Settings: one switch on the General tab, "Yarn game", with a line saying it is local only and counts from when it was turned on. An achievements list in Settings is optional for the first release.
 - Walkthrough: a checkbox on the Done page, unchecked, using the walkthrough's existing `_CheckBox`. No new step.
 

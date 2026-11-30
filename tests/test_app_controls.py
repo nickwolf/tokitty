@@ -32,6 +32,10 @@ class FakePane:
 class FakeUsage:
     def __init__(self):
         self.rebuilds = 0
+        self.refreshes = 0
+
+    def request_refresh(self):
+        self.refreshes += 1
 
     def rebuild_for_window(self):
         self.rebuilds += 1
@@ -559,3 +563,18 @@ def test_random_personality_is_seedable():
     seen = {random_personality(random.Random(s)) for s in range(40)}
     assert seen == set(PERSONALITIES)
     assert random_personality(random.Random(3)) == random_personality(random.Random(3))
+
+
+def test_yarn_toggle_flips_state_persists_and_wakes_the_watchers(tmp_path, monkeypatch):
+    world = build("new", tmp_path, monkeypatch)
+    seams = world.seams
+    assert seams.yarn_enabled() is False
+    seams.on_toggle_yarn()
+    assert seams.yarn_enabled() is True
+    assert world.usage_state["yarn"] is True
+    assert load_settings(world.state_dir).yarn_enabled is True
+    assert [u["usage"].refreshes for u in world.units] == [1, 1]
+    seams.on_toggle_yarn()
+    assert world.usage_state["yarn"] is False
+    assert load_settings(world.state_dir).yarn_enabled is False
+    assert [u["usage"].refreshes for u in world.units] == [2, 2]

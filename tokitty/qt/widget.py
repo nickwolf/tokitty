@@ -30,6 +30,7 @@ from tokitty.qt.pane import QtPane, fit_tag, monotonic_ms, palette_signature  # 
 from tokitty.sprite_raster import raster_rgba
 from tokitty.sprites import known_grids
 from tokitty.wander import Pose
+from tokitty.yarn_game import BALL, BALL_CELL, BALL_COLORS, BALL_SIZE
 from tokitty.usage_display import ROW_SLOTS, hover_text as model_hover_text
 
 MODEL_NAME_MAX = 14       # ui.render_usage's fit_tag limit
@@ -42,6 +43,9 @@ HALO_COLOR = QColor(0, 0, 0, 200)
 # label drew with, kept so the card looks as it always has. Measured on
 # Windows at 100%.
 TK_LABEL_PAD_X = 3
+# Yarn counter: gap from the ball to the total, and from the total to the label.
+YARN_TEXT_GAP = 4
+YARN_GAP = 8
 TK_LABEL_PAD_Y = 2
 # The chip under a cat tag, as the original Windows card drew it.
 TAG_CHIP_PAD_X = 3
@@ -578,7 +582,8 @@ class TokittyQtWidget(QWidget):
                     pane.weekly_reset_text, pane.status_text)
         return (id(self.theme), self.theme.card.design, id(layout), dpr, ox, oy, models, pane._dimmed, pane._label,
                 style.background, style.foreground, style.dim, style.opacity,
-                style.session_bar_override, style.weekly_bar_override, id(self._fonts), body)
+                style.session_bar_override, style.weekly_bar_override, id(self._fonts), body,
+                pane.status_shown(), pane.yarn_total)
 
     def _draw_card(self, p: QPainter, index: int, pane: QtPane, style, layout,
                    ox, oy, dpr: float) -> None:
@@ -623,8 +628,7 @@ class TokittyQtWidget(QWidget):
             p.restore()
             return
         if "status" in layout:
-            text = pane.status_text if pane._view_mode == "limits" else (
-                pane.usage_view.status_text if pane.usage_view is not None else "")
+            text = pane.status_shown()
             rect = layout["status"]
             # Wraps at the card's right edge. The original card wrapped at 160 px in
             # its own font metrics, and on Windows its text reached x=298, wider than
@@ -648,16 +652,37 @@ class TokittyQtWidget(QWidget):
         text_font = self._font_set()[2]
         p.setFont(text_font)
         label = pane._label if "account_label" in layout else ""
+        rect = layout.get("account_label")
+        total = pane.yarn_total
+        if rect is not None and total is not None:
+            # The first card's yarn counter takes the start of the label row;
+            # the label keeps the end and gives up width, never overlap.
+            counter_w = self._paint_yarn(p, pane, rect, dim)
+            rect = T.Rect(rect.x + counter_w + YARN_GAP, rect.y,
+                          max(rect.w - counter_w - YARN_GAP, 0), rect.h)
         if label:
-            rect = layout["account_label"]
             shown = p.fontMetrics().elidedText(label, Qt.TextElideMode.ElideRight, rect.w)
             self._text(p, dim, _qrect(rect), _RIGHT_VCENTER, shown)
         if "status" in layout:
-            status = pane.status_text if pane._view_mode == "limits" else (
-                pane.usage_view.status_text if pane.usage_view is not None else "")
+            status = pane.status_shown()
             rect = layout["status"]
             shown = p.fontMetrics().elidedText(status, Qt.TextElideMode.ElideRight, rect.w)
             self._text(p, dim, _qrect(rect), _LEFT_VCENTER, shown)
+
+    def _paint_yarn(self, p: QPainter, pane: QtPane, rect: T.Rect, dim: QColor) -> float:
+        """The ball and the total at the start of rect. Returns the width used."""
+        text = f"{pane.yarn_total:,}"
+        y = rect.y + (rect.h - BALL_SIZE) / 2
+        for r, row in enumerate(BALL):
+            for c, ch in enumerate(row):
+                color = BALL_COLORS.get(ch)
+                if color is not None:
+                    p.fillRect(QRectF(rect.x + c * BALL_CELL, y + r * BALL_CELL, BALL_CELL, BALL_CELL),
+                               QColor(color))
+        text_x = rect.x + BALL_SIZE + YARN_TEXT_GAP
+        width = p.fontMetrics().horizontalAdvance(text) + 2
+        self._text(p, dim, QRectF(text_x, rect.y, width, rect.h), _LEFT_VCENTER, text)
+        return BALL_SIZE + YARN_TEXT_GAP + width
 
     def _paint_card(self, p: QPainter, style: T.PaneStyle) -> None:
         card = self.theme.card

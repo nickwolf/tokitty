@@ -26,6 +26,35 @@ TITLES: Dict[str, str] = {
 }
 
 
+# The counter's ball: 8 by 8 cells drawn at BALL_CELL px, in the cat's cell
+# style. x outline, h highlight, a and b the two winds, t the loose end.
+BALL = (
+    "..xxxx..",
+    ".xhaabx.",
+    "xhabbabx",
+    "xabbabbx",
+    "xbbabbax",
+    "xbabbaax",
+    ".xbaabx.",
+    "..xxxxtt",
+)
+BALL_COLORS = {"x": "#7a2e44", "h": "#f6b8c6", "a": "#e07a92", "b": "#c4506c", "t": "#c4506c"}
+BALL_CELL = 2
+BALL_SIZE = len(BALL) * BALL_CELL
+# How long an unlock notice owns the status line when the tray cannot show it.
+NOTICE_SECONDS = 8.0
+
+
+def announce_unlocks(ids: List[str], notify) -> Optional[str]:
+    """Send the unlock message through notify(title, message). Returns the
+    message when it still needs showing somewhere (notify declined: macOS, no
+    tray icon), else None."""
+    if not ids:
+        return None
+    message = unlock_message(ids)
+    return None if notify("Tokitty", message) else message
+
+
 def achievement_title(achievement_id: str) -> str:
     return TITLES.get(achievement_id, achievement_id)
 
@@ -33,8 +62,8 @@ def achievement_title(achievement_id: str) -> str:
 def unlock_message(ids: List[str]) -> str:
     titles = [achievement_title(a) for a in ids]
     if len(titles) == 1:
-        return f"Achievement unlocked: {titles[0]}"
-    return f"{len(titles)} achievements: {', '.join(titles)}"
+        return f"Unlocked: {titles[0]}"
+    return f"{len(titles)} unlocked: {', '.join(titles)}"
 
 
 @dataclass

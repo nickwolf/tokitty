@@ -37,6 +37,7 @@ from tokitty.qt import macos
 from tokitty.qt.kit import Kit, clear_layout, hbox, text, vbox
 from tokitty.qt.poller import QtPoller
 from tokitty.qt.settings_accounts import render_banner, render_pill
+from tokitty.settings import load_settings, update_settings
 from tokitty.settings_style import (
     ACCENT_FG, BAD, BASE_HEIGHT, BASE_WIDTH, BORDER, DIM_COLOR, FONT_BODY, FONT_MEDIUM,
     FONT_MONO, FONT_SMALL, MUTED, RAIL, SURFACE, WARN,
@@ -592,6 +593,39 @@ class Walkthrough(QWidget):
         where = ("Click the cat in the menu bar and choose Settings…, or right-click any cat,"
                  if self._platform == "darwin" else "Right-click any cat and choose Settings…")
         self._hero("You're set", f"{where} to manage accounts, hooks, looks, and the Stream Dock.", 40)
+        self._build_yarn_option()
+
+    def _build_yarn_option(self) -> None:
+        """The yarn game's opt-in. Written as it is ticked: the walkthrough runs
+        before settings load, so the file is all the app needs to see."""
+        try:
+            checked = load_settings(self.state_dir).yarn_enabled
+        except OSError as exc:
+            print(f"tokitty: could not read settings: {exc}", file=sys.stderr)
+            checked = False
+        row = QWidget()
+        row_layout = hbox(row)
+        row_layout.setContentsMargins(0, 24, 0, 0)
+        self.yarn_box = _CheckBox(checked, True, self._set_yarn)
+        row_layout.addStretch(1)
+        row_layout.addWidget(self.yarn_box, 0, Qt.AlignmentFlag.AlignTop)
+        row_layout.addSpacing(10)
+        column = vbox()
+        column.addWidget(text("Play the yarn game", font=FONT_MEDIUM))
+        note = text("Earn yarn for using tokens well. Local only. You can turn it off in Settings.",
+                    color=DIM_COLOR, font=FONT_SMALL)
+        note.setWordWrap(True)
+        note.setContentsMargins(0, 3, 0, 0)
+        column.addWidget(note)
+        row_layout.addLayout(column)
+        row_layout.addStretch(1)
+        self.page.layout().addWidget(row)
+
+    def _set_yarn(self, checked: bool) -> None:
+        try:
+            update_settings(self.state_dir, yarn_enabled=checked)
+        except OSError as exc:
+            print(f"tokitty: could not save the yarn setting: {exc}", file=sys.stderr)
 
     def _build_accounts(self) -> None:
         kit = self.kit

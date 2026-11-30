@@ -29,7 +29,7 @@ from tokitty.app_core import (
     same_accounts,
     step_unit,
 )
-from tokitty.yarn_game import YarnGame, step_yarn
+from tokitty.yarn_game import NOTICE_SECONDS, YarnGame, announce_unlocks, step_yarn
 from tokitty.usage_items import VIEW_MODE_ITEMS  # noqa: F401  (also read by the tests)
 
 DEBUG_STATE_ENV = "TOKITTY_DEBUG_STATE"
@@ -761,6 +761,17 @@ def _run_locked(state_dir, lock, after_update_token=None, apply_update=False) ->
                 yarn_shown["unlocks"] = unlocks
             except Exception as exc:
                 print(f"tokitty: yarn: {exc}", file=sys.stderr)
+            # Total on the first card only (it covers every account); off is None.
+            for i, unit in enumerate(units):
+                unit["pane"].set_yarn(yarn_shown["total"] if i == 0 else None)
+            if units:
+                first = units[0]["pane"]
+                first.expire_notice()
+                # The unlock list is this tick's alone, so consume it here.
+                unseen = announce_unlocks(yarn_shown["unlocks"], tray.notify)
+                yarn_shown["unlocks"] = []  # a failed step next tick must not repeat them
+                if unseen is not None:
+                    first.show_notice(unseen, NOTICE_SECONDS)
             streamdock = deck.runtime
             if streamdock is not None:
                 try:

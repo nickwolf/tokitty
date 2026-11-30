@@ -89,6 +89,11 @@ class QtPane:
         self.weekly_reset_text = ""
         self.status_text = ""
         self.usage_view = None
+        # The yarn counter's total (None: no counter on this card) and an
+        # unlock notice that replaces the status line until its expiry, in
+        # self._clock milliseconds.
+        self.yarn_total: Optional[int] = None
+        self._notice: Optional[Tuple[str, int]] = None
         # Raw numbers for the limits popup (a hover.LimitsHover), or None.
         self.limits_hover = None
         # The clock time the cat entered its current phase, for the popup.
@@ -239,6 +244,31 @@ class QtPane:
             hint_text, credits_text, projection_text, stale_text, handoff_text
         )
         self._finish()
+
+    def set_yarn(self, total: Optional[int]) -> None:
+        """Repaints only when the total changed; the tick calls this every time."""
+        if total != self.yarn_total:
+            self.yarn_total = total
+            self._changed()
+
+    def show_notice(self, text: str, seconds: float) -> None:
+        self._notice = (text, self._clock() + round(seconds * 1000))
+        self._changed()
+
+    def expire_notice(self) -> None:
+        """Called each tick: the repaint when an override lapses is ours to
+        trigger, since nothing else changes on the card at that moment."""
+        if self._notice is not None and self._clock() >= self._notice[1]:
+            self._notice = None
+            self._changed()
+
+    def status_shown(self) -> str:
+        """The status line's text: an unexpired notice, else the view's own."""
+        if self._notice is not None and self._clock() < self._notice[1]:
+            return self._notice[0]
+        if self._view_mode == "limits":
+            return self.status_text
+        return self.usage_view.status_text if self.usage_view is not None else ""
 
     def set_bar_rects(self, session: Rect, weekly: Rect) -> None:
         """Where this card's session and weekly bars are, in card px."""

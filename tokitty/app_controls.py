@@ -16,6 +16,7 @@ from tokitty.customize import load_customization, save_customization_entry
 from tokitty.ntfy import send_test as ntfy_send_test
 from tokitty.randomize import random_look, random_eyes, random_personality, random_tail
 from tokitty.settings import load_settings, update_settings
+from tokitty.yarn_game import set_yarn_enabled
 
 
 @dataclass
@@ -58,6 +59,8 @@ class Controls:
     # tab hides the row then.
     autostart_enabled: Optional[Callable[[], bool]] = None
     on_toggle_autostart: Optional[Callable[[], None]] = None
+    yarn_enabled: Optional[Callable[[], bool]] = None
+    on_toggle_yarn: Optional[Callable[[], None]] = None
     # Not a window seam: the update host needs the same backend.
     autostart_backend: object = None
 
@@ -206,6 +209,11 @@ def make_controls(
         usage_state["notes"] = (not enabled, session_pct, weekly_pct)
         update_settings(state_dir, usage_notes_enabled=not enabled)
 
+    def toggle_yarn() -> None:
+        enabled = not usage_state["yarn"]
+        set_yarn_enabled(usage_state, units, enabled)
+        update_settings(state_dir, yarn_enabled=enabled)
+
     def usage_note_threshold(kind: str) -> int:
         return usage_state["notes"][1 if kind == "session" else 2]
 
@@ -304,6 +312,8 @@ def make_controls(
         set_budget_for_pane=set_budget_for_pane,
         usage_notes_enabled=lambda: usage_state["notes"][0],
         on_toggle_usage_notes=toggle_usage_notes,
+        yarn_enabled=lambda: usage_state["yarn"],
+        on_toggle_yarn=toggle_yarn,
         usage_note_threshold=usage_note_threshold,
         set_usage_note_threshold=set_usage_note_threshold,
         ntfy_enabled=lambda: usage_state["ntfy"][0],

@@ -42,6 +42,9 @@ def make_world(qapp, tmp_path, monkeypatch):
         def rebuild_for_window(self):
             pass
 
+        def request_refresh(self):
+            pass
+
     def build(count=2, theme=None, customs=None, warn=None, tag_kinds=None):
         state_dir = tmp_path / f"state{len(opened)}"
         state_dir.mkdir()

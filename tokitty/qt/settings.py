@@ -227,6 +227,9 @@ class _Tab:
         return row
 
 
+YARN_DETAIL = "Local only. Counts from when you turn it on."
+
+
 class GeneralTab(_Tab):
     def build(self) -> None:
         kit, host = self.kit, self.host
@@ -252,6 +255,9 @@ class GeneralTab(_Tab):
         if host.on_toggle_surprise is not None and host.surprise_me is not None:
             add("surprise", "Surprise me", "New random cat look at every launch",
                 lambda _v: self.write(host.on_toggle_surprise))
+        if host.on_toggle_yarn is not None and host.yarn_enabled is not None:
+            add("yarn", "Yarn game", YARN_DETAIL,
+                lambda _v: self.write(host.on_toggle_yarn))
         self._build_diagnostics()
         self._build_remove()
 
@@ -370,7 +376,7 @@ class GeneralTab(_Tab):
             # A tray that failed to start while this window was open goes.
             self.toggles["tray"].setVisible(self._tray_available())
         for key, getter in (("tray", host.tray_enabled), ("autostart", host.autostart_enabled),
-                            ("surprise", host.surprise_me)):
+                            ("surprise", host.surprise_me), ("yarn", host.yarn_enabled)):
             if key in self.toggles and getter is not None:
                 self.toggles[key].set(getter())
         if not self._pending:

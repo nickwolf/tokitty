@@ -326,7 +326,7 @@ def test_copy_diagnostics_reports_a_clipboard_failure(make_world, monkeypatch):
 def test_general_has_no_transparency_row_and_hides_missing_seams(make_world):
     world = make_world()
     window = open_window(world)
-    assert set(window.tabs["general"].toggles) == {"aot", "surprise"}
+    assert set(window.tabs["general"].toggles) == {"aot", "surprise", "yarn"}
     assert "updates" not in window.tabs
     assert not hasattr(window.tabs["general"], "transparency")
 

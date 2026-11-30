@@ -625,3 +625,29 @@ def test_the_quit_shortcut_is_refused_while_an_install_runs(qapp, tmp_path):
     walk._finishing = False
     walk._finished = True
     walk.close()
+
+
+def to_done(r):
+    r.walk.step = "done"
+    r.walk._render()
+
+
+def test_done_page_has_an_unchecked_yarn_box_that_writes_settings(rig):
+    r = rig()
+    to_done(r)
+    box = r.walk.yarn_box
+    assert box.checked is False
+    assert "Play the yarn game" in r.texts()
+    box.toggle()
+    assert load_settings(r.state_dir).yarn_enabled is True
+    box.toggle()
+    assert load_settings(r.state_dir).yarn_enabled is False
+
+
+def test_done_page_shows_a_previously_saved_yarn_choice(rig):
+    from tokitty.settings import update_settings
+
+    r = rig()
+    update_settings(r.state_dir, yarn_enabled=True)
+    to_done(r)
+    assert r.walk.yarn_box.checked is True

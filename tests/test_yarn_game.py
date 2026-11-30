@@ -125,9 +125,9 @@ def test_set_yarn_enabled_flips_the_flag_and_wakes_every_watcher():
 
 
 def test_unlock_message_formats():
-    assert unlock_message(["night_owl"]) == "Achievement unlocked: Night owl"
+    assert unlock_message(["night_owl"]) == "Unlocked: Night owl"
     assert unlock_message(["night_owl", "first_yarn", "burn_1m"]) == (
-        "3 achievements: Night owl, First yarn, 1M tokens"
+        "3 unlocked: Night owl, First yarn, 1M tokens"
     )
 
 
