@@ -126,9 +126,8 @@ def _local_date(ts: datetime, local_tz=None) -> str:
 
 
 def _one_per_message(occurrences) -> List[Occurrence]:
-    """A resumed session copies messages into a second file, and the scanner
-    presents both. Keep the copy with the most output: a shorter one was
-    copied half-written."""
+    """The same message can sit in two transcripts, and the scanner presents
+    both. Keep the copy with the most output."""
     best: Dict[str, Tuple[int, Occurrence]] = {}
     for occ in occurrences:
         output = sum(r.output_tokens for r in occ.records)
