@@ -35,7 +35,7 @@ def _no_real_codex_home(monkeypatch, tmp_path_factory):
 
 @pytest.fixture(autouse=True)
 def _no_real_autostart_registration(monkeypatch):
-    """Keep the test suite out of the real OS autostart registration.
+    r"""Keep the test suite out of the real OS autostart registration.
 
     the launch resolves its backend with a bare get_backend(), so any test
     that drives a launch on a developer machine writes to whatever the
