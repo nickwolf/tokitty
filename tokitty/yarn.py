@@ -125,6 +125,18 @@ def _local_date(ts: datetime, local_tz=None) -> str:
     return ts.astimezone(local_tz).date().isoformat()
 
 
+def _one_per_message(occurrences) -> List[Occurrence]:
+    """A resumed session copies messages into a second file, and the scanner
+    presents both. Keep the copy with the most output: a shorter one was
+    copied half-written."""
+    best: Dict[str, Tuple[int, Occurrence]] = {}
+    for occ in occurrences:
+        output = sum(r.output_tokens for r in occ.records)
+        if occ.key not in best or output > best[occ.key][0]:
+            best[occ.key] = (output, occ)
+    return [occ for _, occ in best.values()]
+
+
 def settle(
     ledger: AccountLedger, occurrences, now: datetime, local_tz=None
 ) -> Tuple[AccountLedger, Dict[str, int]]:
@@ -137,7 +149,7 @@ def settle(
     pending: Dict[str, Tuple[str, Fingerprint]] = {}
     provisional: Dict[str, int] = {}
 
-    for occ in occurrences:
+    for occ in _one_per_message(occurrences):
         if occ.key in settled:
             continue
         fp = _fingerprint(occ)

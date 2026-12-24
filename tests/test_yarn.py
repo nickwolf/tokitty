@@ -128,6 +128,17 @@ def test_settled_key_not_counted_again_when_changed():
     assert ledger.days["2026-09-08"].output == 100
 
 
+def test_message_copied_into_two_files_counts_once():
+    copies = [occ(out=100), occ(out=40)]
+    for order in (copies, copies[::-1]):
+        ledger, prov = settle(AccountLedger(), order, NOW, timezone.utc)
+        assert prov == {"2026-09-08": 100}
+        ledger, prov = settle(ledger, order, NOW, timezone.utc)
+        assert prov == {}
+        assert ledger.pending == {}
+        assert ledger.days["2026-09-08"].output == 100
+
+
 def test_pending_dropped_when_absent():
     ledger, _ = settle(AccountLedger(), [occ()], NOW, timezone.utc)
     ledger, _ = settle(ledger, [], NOW, timezone.utc)
