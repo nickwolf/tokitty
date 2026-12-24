@@ -185,7 +185,7 @@ def test_switch_shows_toggles_and_reflects_the_real_state(make_world):
     world = make_world()
     window = SettingsWindow.open(world.host, 0)
     toggle = window.tabs["general"].toggles["yarn"]
-    assert "Local only" in YARN_DETAIL and "turn it on" in YARN_DETAIL
+    assert "Local only" in YARN_DETAIL and "this month" in YARN_DETAIL
     assert toggle.get() is False
     toggle._clicked()
     assert toggle.get() is True

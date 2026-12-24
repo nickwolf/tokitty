@@ -5,6 +5,7 @@ the fresh limit polls into the one global file.
 """
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
@@ -76,6 +77,20 @@ class YarnGame:
     total: Optional[int] = None
     # Set when the cached total is stale: state or views changed.
     dirty: bool = True
+    # The last save failed. Retried when there is next input, about once a
+    # minute, rather than on every tick.
+    unsaved: bool = False
+
+
+def _save(game: YarnGame) -> None:
+    """A failed save must not raise: the state has already moved on, and the
+    caller still has to show the unlocks it earned."""
+    try:
+        yarn.save_global(game.state_dir, game.state)
+        game.unsaved = False
+    except OSError as exc:
+        game.unsaved = True
+        print(f"tokitty: yarn: could not save: {exc}", file=sys.stderr)
 
 
 def step_yarn(game: YarnGame, units: List[dict], usage_state: dict, now) -> Tuple[Optional[int], List[str]]:
@@ -89,6 +104,7 @@ def step_yarn(game: YarnGame, units: List[dict], usage_state: dict, now) -> Tupl
         game.seen_views = {}
         game.total = None
         game.dirty = True
+        game.unsaved = False
         return None, []
 
     if game.state is None:
@@ -96,7 +112,7 @@ def step_yarn(game: YarnGame, units: List[dict], usage_state: dict, now) -> Tupl
         game.dirty = True
     if not game.state.enabled_at:
         game.state.enabled_at = now.isoformat()
-        yarn.save_global(game.state_dir, game.state)
+        _save(game)
 
     views = {}
     for unit in units:
@@ -124,8 +140,8 @@ def step_yarn(game: YarnGame, units: List[dict], usage_state: dict, now) -> Tupl
     if consumed:
         # A watcher republishes an equal view every scan, so most consumed
         # input changes nothing: skip the write then.
-        if game.state != before:
-            yarn.save_global(game.state_dir, game.state)
+        if game.unsaved or game.state != before:
+            _save(game)
         game.dirty = True
     if game.dirty:
         game.total = yarn.display_total(game.state, views, now)

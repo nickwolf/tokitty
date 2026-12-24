@@ -227,7 +227,7 @@ class _Tab:
         return row
 
 
-YARN_DETAIL = "Local only. Counts from when you turn it on."
+YARN_DETAIL = "Local only. Starts with this month's usage when you turn it on."
 
 
 class GeneralTab(_Tab):

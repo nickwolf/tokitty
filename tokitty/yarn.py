@@ -369,11 +369,24 @@ def _write_json(path: Path, data) -> None:
 
 
 def _read_json_dict(path: Path) -> dict:
+    """The file's dict, or {} when there is none. A file that exists but can't
+    be read raises: the caller saves what it loads, so an empty answer would
+    overwrite a lifetime total. One that isn't a JSON object is kept as
+    <name>.bad."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
         return {}
-    return data if isinstance(data, dict) else {}
+    except UnicodeDecodeError:
+        text = ""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        data = None
+    if isinstance(data, dict):
+        return data
+    os.replace(path, path.with_suffix(path.suffix + ".bad"))
+    return {}
 
 
 def _int(value) -> int:

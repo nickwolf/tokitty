@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
@@ -136,3 +137,33 @@ def test_every_achievement_has_a_title_without_dashes():
     ids |= {a for a, _ in yarn.COLLECTOR_IDS} | set(yarn.BURN_IDS)
     assert ids == set(yarn_game.TITLES)
     assert all("—" not in t for t in yarn_game.TITLES.values())
+
+
+def test_a_locked_file_at_launch_does_not_reset_the_total(tmp_path, monkeypatch):
+    yarn.save_global(tmp_path, yarn.GlobalState(enabled_at="2026-01-01T00:00:00+00:00", yarn=500.0))
+    game = YarnGame(tmp_path)
+    with monkeypatch.context() as patch:
+        def locked(self, *args, **kwargs):
+            raise PermissionError("locked")
+
+        patch.setattr(Path, "read_text", locked)
+        with pytest.raises(PermissionError):
+            step_yarn(game, [_unit()], {"yarn": True}, NOW)
+    assert step_yarn(game, [_unit()], {"yarn": True}, NOW) == (500, [])
+    assert yarn.load_global(tmp_path).yarn == 500.0
+
+
+def test_a_failed_save_keeps_the_unlocks_and_is_retried(tmp_path, monkeypatch):
+    game = YarnGame(tmp_path)
+    step_yarn(game, [_unit()], {"yarn": True}, NOW)
+    with monkeypatch.context() as patch:
+        def locked(*args):
+            raise PermissionError("locked")
+
+        patch.setattr(yarn, "save_global", locked)
+        total, unlocked = step_yarn(game, [_unit(view=_view())], {"yarn": True}, NOW)
+    assert "first_yarn" in unlocked
+    assert yarn.load_global(tmp_path).yarn == 0
+    # The next scan republishes an equal view, which changes nothing by itself.
+    assert step_yarn(game, [_unit(view=_view())], {"yarn": True}, NOW) == (total, [])
+    assert "first_yarn" in yarn.load_global(tmp_path).unlocked

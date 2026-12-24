@@ -166,6 +166,14 @@ To price a model before the next release, put a `prices.json` of the same shape 
 
 `python -m tokitty --debug-print` prints the same breakdown per account as text, which is the first thing to look at if a number looks wrong.
 
+## Yarn game
+
+An optional score, off by default. Turn it on with **Yarn game** in Settings ▸ General, or on the last page of the first-run walkthrough. The first card then shows a ball of yarn and a total covering all your Claude accounts. Codex accounts don't earn yarn yet, and the classic card design has no room for the counter, though the game still runs there.
+
+Yarn comes from output tokens, on a square root over each day's total, so doubling a day's usage earns about 41% more. Achievements such as **Perfect week** (a weekly limit that resets with its peak between 85% and 99% and no cap) each add 5% to what you earn afterwards. A separate set for lifetime tokens, from 1M to 1B without cache reads, adds nothing to the score. Turning the game on credits the usage Tokitty can already see, which is this month or the last week, whichever goes back further.
+
+The game keeps its own files in the `yarn` folder of the state directory: daily token totals, achievements, limit history, and the ids, models, timestamps and token counts of recent messages so none is counted twice. It stores no prompt text and sends nothing anywhere. Turning it off stops the counting and keeps the files.
+
 ## Checking usage from an agent
 
 `--debug-print` needs no display and exits when it's done, so a coding agent can run it in the middle of a task and read its own limits. For each account it prints a `session:` and a `weekly:` line, each with the percentage used and the reset time in UTC, followed by the per-model breakdown above.
@@ -269,7 +277,7 @@ Card opacity runs from 10% to 100% in steps of 10, plus **Invisible**. A card at
 
 ## Security & privacy
 
-Tokitty only *reads* your local Claude Code OAuth credentials file: it never writes to it, never touches the refresh token, and never transmits the access token anywhere except in a single request to `api.anthropic.com`. Window position, your per-pane look/color/label choices, the global theme, app-wide settings, and the update check's own state (`position.json`, `customization.json`, `theme.json`, `settings.json`, and `update.json`, which records when the check last ran, the newest version it saw, and the folders the updater installed) are the only things Tokitty's core (non-live-activity) code persists, and all live in your OS's normal per-user config directory, never inside this repo. `customization.json` only ever contains built-in colorway/pattern names, `#rrggbb` hex strings, and label text you chose yourself in Settings. Autostart's on/off state is not among them: it lives entirely in the OS's own registration (a registry value, a LaunchAgent plist, or a desktop entry, depending on platform) and never in `settings.json`, so there is no stored copy to fall out of step with what the OS will actually do at your next login.
+Tokitty only *reads* your local Claude Code OAuth credentials file: it never writes to it, never touches the refresh token, and never transmits the access token anywhere except in a single request to `api.anthropic.com`. Window position, your per-pane look/color/label choices, the global theme, app-wide settings, and the update check's own state (`position.json`, `customization.json`, `theme.json`, `settings.json`, and `update.json`, which records when the check last ran, the newest version it saw, and the folders the updater installed), plus the `yarn` folder if you turn on the [yarn game](#yarn-game), are the only things Tokitty's core (non-live-activity) code persists, and all live in your OS's normal per-user config directory, never inside this repo. `customization.json` only ever contains built-in colorway/pattern names, `#rrggbb` hex strings, and label text you chose yourself in Settings. Autostart's on/off state is not among them: it lives entirely in the OS's own registration (a registry value, a LaunchAgent plist, or a desktop entry, depending on platform) and never in `settings.json`, so there is no stored copy to fall out of step with what the OS will actually do at your next login.
 
 The live-activity feature above is opt-in and changes this picture only if you turn it on:
 
@@ -285,7 +293,7 @@ On macOS the credentials are read from the login Keychain instead of a file. Tok
 
 Choosing **Allow** instead of **Always Allow** grants a single read, and while the token stays valid tokitty's cache means that's roughly one prompt per token lifetime. But the cache is invalidated the moment the token expires, deliberately, since that's how tokitty notices Claude Code has refreshed it. So once nothing is refreshing the token (the idle-account resting look above, e.g. outside work hours), every retry on the 30s to 600s backoff is a cache miss and re-prompts: on the order of fifty prompts overnight, not one. If you leave tokitty running unattended, use **Always Allow**.
 
-The per-model view reads more than the credentials file: it opens the `.jsonl` transcripts under `<config-dir>/projects/` to count tokens. It reads only each entry's `usage` numbers, model id, and timestamp. Prompt text, tool arguments, tool output, and file contents are never read out of those files, never persisted, and never transmitted; the totals are computed in memory and drawn on the pane. This view makes no network requests. Your budget figures live in `settings.json` alongside the other app-wide settings.
+The per-model view reads more than the credentials file: it opens the `.jsonl` transcripts under `<config-dir>/projects/` to count tokens. It reads only each entry's `usage` numbers, model id, and timestamp. Prompt text, tool arguments, tool output, and file contents are never read out of those files, never persisted, and never transmitted; the totals are computed in memory and drawn on the pane. The one exception is the [yarn game](#yarn-game), which saves token counts when you turn it on. This view makes no network requests. Your budget figures live in `settings.json` alongside the other app-wide settings.
 
 A Codex account (see [Codex](#codex)) is read-only in the same way and narrower: tokitty reads the rollout files under that Codex home's `sessions/` and `archived_sessions/`, never its `auth.json` or any other credentials, writes nothing there, and makes no network request for it.
 

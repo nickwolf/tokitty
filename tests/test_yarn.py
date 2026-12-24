@@ -1,9 +1,9 @@
 import math
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
-from tokitty import yarn
 from tokitty.usage_scan import BillingRecord, Occurrence, retention_start
 from tokitty.yarn import (
     AccountLedger,
@@ -438,6 +438,29 @@ def test_bad_account_file_gives_defaults(tmp_path, text):
     (tmp_path / "yarn").mkdir()
     (tmp_path / "yarn" / "a.json").write_text(text)
     assert load_account(tmp_path, "a") == AccountLedger()
+
+
+@pytest.mark.parametrize("name, load", [("global", load_global), ("a", lambda d: load_account(d, "a"))])
+def test_unreadable_file_raises_instead_of_loading_empty(tmp_path, monkeypatch, name, load):
+    (tmp_path / "yarn").mkdir()
+    (tmp_path / "yarn" / f"{name}.json").write_text("{}")
+
+    def locked(self, *args, **kwargs):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(Path, "read_text", locked)
+    with pytest.raises(PermissionError):
+        load(tmp_path)
+
+
+@pytest.mark.parametrize("raw", [b'{"yarn": 123', b"[1, 2]", b"\xff\xfe"])
+def test_damaged_file_is_kept_aside(tmp_path, raw):
+    path = tmp_path / "yarn" / "global.json"
+    path.parent.mkdir()
+    path.write_bytes(raw)
+    assert load_global(tmp_path) == GlobalState()
+    assert not path.exists()
+    assert (path.parent / "global.json.bad").read_bytes() == raw
 
 
 @pytest.mark.parametrize("slug", ["../../evil", "a/b", "..", "a\\b", "global", ""])
